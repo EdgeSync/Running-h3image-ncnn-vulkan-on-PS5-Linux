@@ -140,3 +140,9 @@ The main PS5 Linux issues were not Vulkan incompatibility and not a broken build
 
 After that, H3 ran successfully on PS5 Linux with Vulkan.
 
+## Test cases
+
+| First Attempt | Second Attempt |
+|---|---|
+| ![First Attempt](images/out.png)<br><br>**prompt:** `"test"`<br>**Result:** Horrible blob of AI nightmare fuel. | ![Second Attempt](images/ps5_in_space.png)<br><br>**prompt:** `"a PlayStation 5 floating in space, cinematic lighting, highly detailed"`<br>**Result:** A very loose creation of a PS5 — more a cancerous tumour PS5. It is in space though! |
+
