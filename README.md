@@ -87,6 +87,37 @@ TMPDIR=~/h3tmp ./build/h3image-ncnn-vulkan -p "test" -s 512,512
 
 That moved the temporary backing file off `/tmp` and onto the roomy root filesystem.
 
+## GPU validation
+
+We verified that the AMD GPU on the PS5 was being used by the Vulkan backend.
+
+### Device detection
+
+Running:
+
+```bash
+./build/h3image-ncnn-vulkan --list-devices
+```
+
+showed the AMD Oberon device and the CPU fallback:
+
+```text
+Vulkan0	AMD Custom Zen 2 (Oberon) (RADV GFX1013)
+CPU	AMD Custom Zen 2 (Oberon)
+```
+
+### Live GPU activity
+
+During image generation, we also watched:
+
+```bash
+watch -n1 cat /sys/class/drm/card0/device/gpu_busy_percent
+```
+
+and saw the GPU busy percentage rise above zero while prompts were being processed and images were being generated.
+
+This confirmed that the workload was running on the AMD Vulkan GPU path, not CPU-only rendering.
+
 ## Result
 
 With `TMPDIR` set to `~/h3tmp`, the app completed successfully.
