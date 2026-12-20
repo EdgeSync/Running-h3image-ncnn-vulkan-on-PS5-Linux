@@ -1,2 +1,142 @@
-# Running-h3image-ncnn-vulkan-on-PS5-Linux
-Build and run h3image-ncnn-vulkan on PS5 Linux with Vulkan. This repo documents the exact setup, debugging steps, and fixes needed to get H3 image generation working on Ubuntu running on PS5 hardware, including the large model download.
+# Running `h3image-ncnn-vulkan` on PS5 Linux
+
+This document summarizes the steps needed to build and run `h3image-ncnn-vulkan` on Ubuntu running on a PS5, along with the main debugging steps that were needed to get it working reliably.
+
+## Goal
+
+Get H3 image generation working on PS5 Linux with Vulkan acceleration, using the `h3image-ncnn-vulkan` project.
+
+## System
+
+- PS5 running Ubuntu Linux
+- AMD Oberon GPU
+- Vulkan via RADV
+- SSH access to the machine
+- Plenty of free space on the main ext4 filesystem
+
+## What we built
+
+The project was cloned and built successfully:
+
+```bash
+git clone https://github.com/nihui/h3image-ncnn-vulkan
+cd h3image-ncnn-vulkan
+git submodule update --init --recursive
+cmake -S src -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j$(nproc)
+```
+
+The build produced the executable:
+
+```bash
+./build/h3image-ncnn-vulkan
+```
+
+## Model download
+
+The model is very large. The Hugging Face download completed successfully, and the model tree landed under:
+
+```bash
+~/h3image-ncnn-vulkan/models
+```
+
+The download was roughly 112 GB in total.
+
+## First runtime problem
+
+The app initially failed while loading the text encoder and repeatedly printed:
+
+```text
+reserve weight file failed
+```
+
+This turned out to be a temporary-file / backing-file issue during NCNN’s paged-weight loading path, not a Vulkan failure.
+
+The relevant code path in NCNN is the Linux `TemporaryFile` implementation used by the weight allocator. It reserves a backing file and maps it into memory.
+
+## What the actual failure was
+
+The key discovery came from `strace`. The failure was:
+
+```text
+fallocate(...) = -1 EDQUOT (Disk quota exceeded)
+```
+
+That meant the program was hitting a size limit on the temporary filesystem, not running out of normal disk space.
+
+## Why that happened
+
+On this system, `/tmp` is a `tmpfs` mount of about 7.1 GB. That was too small for H3’s temporary backing file during model loading.
+
+Checking the mounts showed:
+
+```bash
+df -h /tmp /var/tmp
+```
+
+`/tmp` was on `tmpfs`, while the main root filesystem was a large ext4 volume with plenty of space.
+
+## Fix
+
+The workaround was to point temp files at a disk-backed directory on the ext4 filesystem:
+
+```bash
+mkdir -p ~/h3tmp
+TMPDIR=~/h3tmp ./build/h3image-ncnn-vulkan -p "test" -s 512,512
+```
+
+That moved the temporary backing file off `/tmp` and onto the roomy root filesystem.
+
+## Result
+
+With `TMPDIR` set to `~/h3tmp`, the app completed successfully.
+
+A successful run showed:
+
+- text encoder initialization
+- transformer initialization
+- sampler steps 1/6 through 6/6
+- VAE decoder initialization
+- final output saved as `out.png`
+
+The final summary from a successful run looked like this:
+
+```text
+saved out.png
+text encoder: ...
+vae encoder: ...
+transformer: ...
+vae decoder: ...
+total: ...
+```
+
+## Important runtime behavior
+
+This build is a CLI image generator, not a persistent server. Each run reloads the model and goes through the full initialization path again.
+
+## Practical launch command
+
+For future runs, the reliable command is:
+
+```bash
+TMPDIR=~/h3tmp ./build/h3image-ncnn-vulkan \
+  -p "your prompt here" \
+  -s 512,512 \
+  -o output.png
+```
+
+## Notes on image quality
+
+The pipeline works, but the model is not especially strong at exact object fidelity. For example, a text-only prompt for a PlayStation 5 may produce a console-like object that does not look exactly like a PS5. A reference image workflow would be better for precise product-like outputs.
+
+## Summary
+
+The main PS5 Linux issues were not Vulkan incompatibility and not a broken build. The real blocker was the default temporary filesystem:
+
+- `reserve weight file failed`
+- traced to `EDQUOT`
+- caused by `/tmp` being too small
+- fixed by setting `TMPDIR` to a directory on ext4
+
+After that, H3 ran successfully on PS5 Linux with Vulkan.
+
