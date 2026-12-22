@@ -34,13 +34,28 @@ The build produced the executable:
 
 ## Model download
 
-The model is very large. The Hugging Face download completed successfully, and the model tree landed under:
+The model is very large. Install the Hugging Face CLI in a Python virtual environment first. Ubuntu blocks system-wide `pip3` installs, so the venv keeps it isolated:
 
 ```bash
-~/h3image-ncnn-vulkan/models
+sudo apt install python3-venv
+python3 -m venv ~/hf-venv
+source ~/hf-venv/bin/activate
+pip3 install "huggingface_hub[cli]"
+hf --version
 ```
 
-The download was roughly 112 GB in total.
+Then download the model into `models/` inside the repo:
+
+```bash
+cd ~/h3image-ncnn-vulkan
+hf download nihui-szyl/h3-image-ncnn --local-dir models \
+  "h3image/processor/*" "h3image/text_encoder/*" \
+  "h3image/vision/*" "h3image/vae/*" \
+  "h3image/transformer/transformer-core.ncnn.*" \
+  "h3image/transformer/fixed-modulations-bf16*.bin"
+```
+
+The prepared download is about 93.46 GB. The `h3image/transformer/fixed-build/*` producer (about 26.11 GB) is needed only for online conditioning. Keep the `.sha256` sidecars and verify the weights against them.
 
 ## First runtime problem
 
